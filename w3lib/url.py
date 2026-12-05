@@ -42,6 +42,7 @@ from ._url import (
     _split_params,
     _strip,
     _unquote,
+    _unquote_plus,
     _url2pathname,
     _urlencode,
     _urlparse,
@@ -431,8 +432,9 @@ def url_query_cleaner(
     >>> w3lib.url.url_query_cleaner('http://domain.tld/?bla=123#123123', ['bla'], remove=True, keep_fragments=True)
     'http://domain.tld/#123123'
 
-    Parameter names are percent-decoded before being compared with
-    *parameterlist*, but their original spelling is kept in the output.
+    Parameter names are percent-decoded and plus signs become spaces before
+    being compared with *parameterlist*. Their original spelling is kept in
+    the output.
 
     >>> w3lib.url.url_query_cleaner("product.html?%69d=200&foo=bar", ['id'])
     'product.html?%69d=200'
@@ -446,18 +448,18 @@ def url_query_cleaner(
         url = url.decode()
 
     url, _, fragment = url.partition("#")
-    base, _, query = url.partition("?")
+    url, _, query = url.partition("?")
 
     if not query or (not parameterlist and not remove):
-        return base if not (keep_fragments and fragment) else f"{base}#{fragment}"
+        return url if not (keep_fragments and fragment) else f"{url}#{fragment}"
 
     param_lookup = frozenset(parameterlist)
     for p in param_lookup:
-        if isinstance(p, str) and "%" in p:
+        if isinstance(p, str) and ("%" in p or "+" in p):
             # Rebuild the lookup with decoded names, only when needed.
             param_lookup = frozenset(
-                _unquote(q).decode(errors="surrogateescape")
-                if isinstance(q, str) and "%" in q
+                _unquote_plus(q).decode(errors="surrogateescape")
+                if isinstance(q, str) and ("%" in q or "+" in q)
                 else q
                 for q in param_lookup
             )
@@ -471,10 +473,10 @@ def url_query_cleaner(
             continue
 
         k, _, _ = ksv.partition(kvsep)
-        if "%" in k:
-            # Match percent-encoded names against their decoded form, but keep
-            # the original spelling in the output.
-            k = _unquote(k).decode(errors="surrogateescape")
+        if "%" in k or "+" in k:
+            # Match encoded names against their decoded form, but keep the
+            # original spelling in the output.
+            k = _unquote_plus(k).decode(errors="surrogateescape")
 
         if seen is not None:
             if k in seen:
@@ -490,7 +492,7 @@ def url_query_cleaner(
         result.append(ksv)
     del param_lookup, seen
 
-    url = base if not result else f"{base}?{sep.join(result)}"
+    url = url if not result else f"{url}?{sep.join(result)}"
     del result
 
     if keep_fragments and fragment:
